@@ -83,7 +83,8 @@ python -m futbot.paper
 python -m futbot.report
 ```
 
-On the VPS: `deploy/btc-futures-paper.service` (instructions inside). Raw backtest output is in `research/`.
+On the VPS: `deploy/btc-futures-paper.service` (instructions inside). A second paper bot running
+breakout + chop filter beside it: `deploy/btc-futures-paper-breakout.service` with `config.breakout.toml`. Raw backtest output is in `research/`.
 
 ## First backtest (6 Dec 2026)
 

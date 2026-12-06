@@ -296,3 +296,37 @@ def test_compare_ranks_every_variant(capsys):
     assert {r["variant"] for r in rows} == set(VARIANTS)
     rets = [r["return_pct"] for r in rows]
     assert rets == sorted(rets, reverse=True)
+
+
+def test_config_extends_a_base_file(tmp_path):
+    from futbot.config import load_config
+    (tmp_path / "base.toml").write_text('[futures]\nmode = "paper"\ncontract = "generic"\n'
+                                        '[futures.strategy]\nkind = "trend"\nfast = 30\n')
+    (tmp_path / "b.toml").write_text('extends = "base.toml"\n[futures]\ndata_dir = "data/b"\n'
+                                     '[futures.strategy]\nkind = "breakout"\n')
+    cfg = load_config(tmp_path / "b.toml")
+    fc = cfg["futures"]
+    assert fc["mode"] == "paper" and fc["contract"] == "generic" and fc["data_dir"] == "data/b"
+    assert fc["strategy"] == {"kind": "breakout", "fast": 30}
+
+
+def test_shipped_breakout_config_is_paper_and_separate():
+    from futbot.config import load_config, DEFAULT_CONFIG_PATH
+    fc = load_config(DEFAULT_CONFIG_PATH.parent / "config.breakout.toml")["futures"]
+    assert fc["mode"] == "paper" and fc["strategy"]["kind"] == "breakout"
+    assert fc["data_dir"] != load_config()["futures"]["data_dir"]
+
+
+def test_best_now_prints_a_strategy_block(tmp_path, capsys):
+    from futbot.backtest import main
+    from futbot.data import save_bars
+    import random
+    rnd, p, prices = random.Random(1), 60_000.0, []
+    for i in range(1200):   # noisy regimes, so breakouts come and go
+        drift = (-0.003, 0.0, 0.003)[(i // 200) % 3]
+        p *= 1 + drift + rnd.gauss(0, 0.012)
+        prices.append(p)
+    save_bars(tmp_path / "b.csv", _bars(prices, step=14400))
+    main(["--bars", str(tmp_path / "b.csv"), "--best-now", "breakout", "--train-bars", "900"])
+    out = capsys.readouterr().out
+    assert '[futures.strategy]\nkind = "breakout"' in out and "channel = " in out

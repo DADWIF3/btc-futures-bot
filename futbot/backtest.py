@@ -383,6 +383,9 @@ def main(argv: list[str] | None = None) -> None:
                     "settings every --test-bars candles on the previous --train-bars")
     ap.add_argument("--compare", action="store_true", help="rolling walk-forward for every "
                     "strategy variant (filters, combo, ...), ranked on unseen data")
+    ap.add_argument("--best-now", metavar="VARIANT", help="pick settings for one --compare "
+                    "variant on the latest --train-bars candles (what the rolling test would "
+                    "trade next) and print them as a [futures.strategy] block")
     ap.add_argument("--train-bars", type=int, default=1500)
     ap.add_argument("--test-bars", type=int, default=300)
     ap.add_argument("--trades", action="store_true", help="print every trade")
@@ -411,6 +414,20 @@ def main(argv: list[str] | None = None) -> None:
     base = Params.from_dict(strat_d)
     print(f"# settings: {base.__dict__}  risk: {rc.__dict__}  contract: {spec.name}")
 
+    if a.best_now:
+        if a.best_now not in VARIANTS:
+            raise SystemExit(f"unknown variant; choose from: {', '.join(VARIANTS)}")
+        kind, extra = VARIANTS[a.best_now]
+        b = Params.from_dict(dict(base.__dict__, kind=kind, er_n=0, regime_ema=0))
+        g = _grid_for(kind, extra)
+        best = _best_on(bars[-a.train_bars:], b, spec, rc, equity, funding, 6, {kind: g})
+        if best is None:
+            raise SystemExit("no settings made enough trades on the latest candles")
+        print("[futures.strategy]")
+        print(f'kind = "{kind}"')
+        for k in g:
+            print(f"{k} = {getattr(best, k)!r}")
+        return
     if a.compare:
         rows = compare(bars, base, spec, rc, equity, funding, a.train_bars, a.test_bars)
         cols = ["variant", "windows", "positive_windows", "trades", "return_pct", "win_rate",

@@ -1,0 +1,25 @@
+# systemd service for the BTC futures leverage bot, PAPER ONLY.
+# It never places orders: any mode other than "paper" refuses to start.
+#
+# Install (replace /home/ubuntu/btc-futures-bot and User=ubuntu with your folder and user):
+#   sudo cp deploy/btc-futures-paper-breakout.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now btc-futures-paper-breakout
+# Watch it:      journalctl -u btc-futures-paper-breakout -f
+# How it's doing: .venv/bin/python -m futbot.report --dir data/breakout
+# Emergency stop: touch data/breakout/KILL   (delete the file to resume)
+[Unit]
+Description=BTC futures leverage bot, breakout + chop (paper only)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=ubuntu
+WorkingDirectory=/home/ubuntu/btc-futures-bot
+Environment=FUTBOT_CONFIG=/home/ubuntu/btc-futures-bot/config.breakout.toml
+ExecStart=/home/ubuntu/btc-futures-bot/.venv/bin/python -m futbot.paper
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

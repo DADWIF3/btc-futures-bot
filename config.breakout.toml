@@ -1,0 +1,15 @@
+# Second paper bot: breakout + chop filter, run beside the main trend bot.
+# Everything not set here comes from config.toml. Its own data folder keeps
+# its account, trades and KILL file separate.
+#   FUTBOT_CONFIG=config.breakout.toml python -m futbot.paper
+# Settings below: from `python -m futbot.backtest --bars data/hl_4h.csv
+#   --best-now "breakout + chop filter"`; re-run that and paste its output here.
+extends = "config.toml"
+
+[futures]
+data_dir = "data/breakout"
+
+[futures.strategy]
+kind = "breakout"
+er_n = 30
+min_er = 0.2
