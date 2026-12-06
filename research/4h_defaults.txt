@@ -1,0 +1,18 @@
+== trend (whole period)
+{"from": "2024-08-25", "to": "2026-12-06", "trades": 72, "win_rate": 0.361, "return_pct": 11.43, "buy_hold_1x_pct": -27.82, "max_drawdown_pct": 11.01, "profit_factor": 1.43, "avg_R": 0.18, "fees": 223.96, "funding": 51.87, "avg_leverage": 0.29, "max_leverage": 0.57, "liquidations": 0, "risk_halts": 0}
+   refused entries: {'stop too wide': 3, 'cooling down after a losing streak': 1}
+   period 1: {"from": "2024-08-25", "to": "2025-05-30", "trades": 20, "return_pct": 8.66, "buy_hold_1x_pct": 63.59, "max_drawdown_pct": 3.58}
+   period 2: {"from": "2025-05-30", "to": "2026-03-03", "trades": 28, "return_pct": -0.37, "buy_hold_1x_pct": -34.94, "max_drawdown_pct": 6.71}
+   period 3: {"from": "2026-03-04", "to": "2026-12-06", "trades": 23, "return_pct": 4.18, "buy_hold_1x_pct": -32.19, "max_drawdown_pct": 6.75}
+== breakout (whole period)
+{"from": "2024-08-25", "to": "2026-12-06", "trades": 89, "win_rate": 0.326, "return_pct": 5.88, "buy_hold_1x_pct": -27.82, "max_drawdown_pct": 8.95, "profit_factor": 1.16, "avg_R": 0.084, "fees": 236.97, "funding": 21.62, "avg_leverage": 0.27, "max_leverage": 0.47, "liquidations": 0, "risk_halts": 0}
+   refused entries: {'stop too wide': 1}
+   period 1: {"from": "2024-08-25", "to": "2025-05-30", "trades": 28, "return_pct": 1.01, "buy_hold_1x_pct": 63.59, "max_drawdown_pct": 6.41}
+   period 2: {"from": "2025-05-30", "to": "2026-03-03", "trades": 30, "return_pct": 2.44, "buy_hold_1x_pct": -34.94, "max_drawdown_pct": 4.77}
+   period 3: {"from": "2026-03-04", "to": "2026-12-06", "trades": 29, "return_pct": 4.15, "buy_hold_1x_pct": -32.19, "max_drawdown_pct": 5.45}
+== meanrev (whole period)
+{"from": "2024-08-25", "to": "2026-12-06", "trades": 36, "win_rate": 0.444, "return_pct": -0.84, "buy_hold_1x_pct": -27.82, "max_drawdown_pct": 7.11, "profit_factor": 0.95, "avg_R": -0.031, "fees": 85.92, "funding": -11.56, "avg_leverage": 0.26, "max_leverage": 0.43, "liquidations": 0, "risk_halts": 0}
+   refused entries: {'stop too wide': 6}
+   period 1: {"from": "2024-08-25", "to": "2025-05-30", "trades": 14, "return_pct": 2.91, "buy_hold_1x_pct": 63.59, "max_drawdown_pct": 3.15}
+   period 2: {"from": "2025-05-30", "to": "2026-03-03", "trades": 11, "return_pct": 2.18, "buy_hold_1x_pct": -34.94, "max_drawdown_pct": 2.74}
+   period 3: {"from": "2026-03-04", "to": "2026-12-06", "trades": 11, "return_pct": -5.93, "buy_hold_1x_pct": -32.19, "max_drawdown_pct": 6.21}

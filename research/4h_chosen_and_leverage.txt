@@ -1,0 +1,9 @@
+fee 0.0005 risk 0.01 maxlev 3: {"trades": 64, "return_pct": 27.0, "max_drawdown_pct": 10.65, "avg_leverage": 0.38, "max_leverage": 0.68, "liquidations": 0, "risk_halts": 0, "win_rate": 0.344, "profit_factor": 1.75}
+   period 1 {"from": "2024-08-25", "to": "2025-05-30", "trades": 17, "return_pct": 9.22, "buy_hold_1x_pct": 63.59, "max_drawdown_pct": 5.35}
+   period 2 {"from": "2025-05-30", "to": "2026-03-03", "trades": 26, "return_pct": 4.0, "buy_hold_1x_pct": -34.94, "max_drawdown_pct": 10.53}
+   period 3 {"from": "2026-03-04", "to": "2026-12-06", "trades": 18, "return_pct": 11.43, "buy_hold_1x_pct": -32.19, "max_drawdown_pct": 7.51}
+fee 0.0005 risk 0.02 maxlev 5: {"trades": 36, "return_pct": 11.14, "max_drawdown_pct": 16.44, "avg_leverage": 0.73, "max_leverage": 1.15, "liquidations": 0, "risk_halts": 2, "win_rate": 0.361, "profit_factor": 1.26}
+fee 0.0005 risk 0.04 maxlev 10: {"trades": 14, "return_pct": 26.28, "max_drawdown_pct": 15.19, "avg_leverage": 1.33, "max_leverage": 1.86, "liquidations": 0, "risk_halts": 2, "win_rate": 0.357, "profit_factor": 1.8}
+fee 0.0002 risk 0.01 maxlev 3: {"trades": 64, "return_pct": 28.52, "max_drawdown_pct": 10.22, "avg_leverage": 0.39, "max_leverage": 0.7, "liquidations": 0, "risk_halts": 0, "win_rate": 0.344, "profit_factor": 1.79}
+fee 0.0002 risk 0.02 maxlev 5: {"trades": 36, "return_pct": 13.98, "max_drawdown_pct": 16.37, "avg_leverage": 0.75, "max_leverage": 1.22, "liquidations": 0, "risk_halts": 2, "win_rate": 0.361, "profit_factor": 1.32}
+fee 0.0002 risk 0.04 maxlev 10: {"trades": 21, "return_pct": 41.77, "max_drawdown_pct": 15.28, "avg_leverage": 1.4, "max_leverage": 2.17, "liquidations": 0, "risk_halts": 2, "win_rate": 0.381, "profit_factor": 1.72}

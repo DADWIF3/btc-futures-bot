@@ -1,0 +1,18 @@
+== trend (whole period)
+{"from": "2026-05-12", "to": "2026-12-06", "trades": 82, "win_rate": 0.39, "return_pct": -6.14, "buy_hold_1x_pct": -42.3, "max_drawdown_pct": 11.74, "profit_factor": 0.79, "avg_R": -0.079, "fees": 516.68, "funding": 3.51, "avg_leverage": 0.66, "max_leverage": 1.39, "liquidations": 0, "risk_halts": 0}
+   refused entries: {'cooling down after a losing streak': 4}
+   period 1: {"from": "2026-05-12", "to": "2026-07-21", "trades": 27, "return_pct": -2.42, "buy_hold_1x_pct": -18.59, "max_drawdown_pct": 6.16}
+   period 2: {"from": "2026-07-21", "to": "2026-09-28", "trades": 25, "return_pct": -1.59, "buy_hold_1x_pct": 26.54, "max_drawdown_pct": 6.63}
+   period 3: {"from": "2026-09-28", "to": "2026-12-06", "trades": 27, "return_pct": -0.03, "buy_hold_1x_pct": -43.99, "max_drawdown_pct": 6.73}
+== breakout (whole period)
+{"from": "2026-05-12", "to": "2026-12-06", "trades": 93, "win_rate": 0.323, "return_pct": 3.82, "buy_hold_1x_pct": -42.3, "max_drawdown_pct": 14.44, "profit_factor": 1.09, "avg_R": 0.058, "fees": 622.12, "funding": 0.65, "avg_leverage": 0.65, "max_leverage": 2.1, "liquidations": 0, "risk_halts": 0}
+   refused entries: {'cooling down after a losing streak': 4}
+   period 1: {"from": "2026-05-12", "to": "2026-07-21", "trades": 32, "return_pct": -1.06, "buy_hold_1x_pct": -18.59, "max_drawdown_pct": 11.0}
+   period 2: {"from": "2026-07-21", "to": "2026-09-28", "trades": 29, "return_pct": 10.05, "buy_hold_1x_pct": 26.54, "max_drawdown_pct": 7.03}
+   period 3: {"from": "2026-09-28", "to": "2026-12-06", "trades": 30, "return_pct": -3.7, "buy_hold_1x_pct": -43.99, "max_drawdown_pct": 10.69}
+== meanrev (whole period)
+{"from": "2026-05-12", "to": "2026-12-06", "trades": 38, "win_rate": 0.342, "return_pct": -8.42, "buy_hold_1x_pct": -42.3, "max_drawdown_pct": 10.11, "profit_factor": 0.57, "avg_R": -0.248, "fees": 189.66, "funding": 6.17, "avg_leverage": 0.57, "max_leverage": 1.29, "liquidations": 0, "risk_halts": 0}
+   refused entries: {'cooling down after a losing streak': 3, 'stop too wide': 3}
+   period 1: {"from": "2026-05-12", "to": "2026-07-21", "trades": 11, "return_pct": -4.21, "buy_hold_1x_pct": -18.59, "max_drawdown_pct": 6.18}
+   period 2: {"from": "2026-07-21", "to": "2026-09-28", "trades": 11, "return_pct": -4.46, "buy_hold_1x_pct": 26.54, "max_drawdown_pct": 6.39}
+   period 3: {"from": "2026-09-28", "to": "2026-12-06", "trades": 16, "return_pct": -0.37, "buy_hold_1x_pct": -43.99, "max_drawdown_pct": 4.36}

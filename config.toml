@@ -1,0 +1,105 @@
+# =====================================================================
+#  BTC futures leverage bot: the ONE settings file. PAPER ONLY.
+# =====================================================================
+
+[logging]
+level = "INFO"
+
+# ---------------------------------------------------------------------
+#  Live price feeds. The paper trader uses the median mid-price of every
+#  enabled feed with role = "index".
+# ---------------------------------------------------------------------
+
+[feeds.coinbase]
+enabled = true
+role = "index"
+url = "wss://ws-feed.exchange.coinbase.com"
+symbol = "BTC-USD"
+stale_seconds = 30
+
+[feeds.kraken]
+enabled = true
+role = "index"
+url = "wss://ws.kraken.com/v2"
+symbol = "BTC/USD"
+stale_seconds = 30
+
+[feeds.bitstamp]
+enabled = true
+role = "index"
+url = "wss://ws.bitstamp.net"
+symbol = "btcusd"
+stale_seconds = 30
+
+[feeds.gemini]
+enabled = true
+role = "index"
+url = "wss://api.gemini.com/v2/marketdata"
+symbol = "BTCUSD"
+stale_seconds = 30
+
+[feeds.cryptocom]
+enabled = true
+role = "index"
+url = "wss://stream.crypto.com/exchange/v1/market"
+symbol = "BTC_USD"
+stale_seconds = 30
+
+
+# =====================================================================
+#  FUTURES LEVERAGE BOT PAPER ONLY.
+#  Run:     python -m futbot.paper
+#  Report:  python -m futbot.report
+#  Test:    python -m futbot.backtest --bars data/hl_4h.csv
+#  Leverage magnifies losses as much as gains. No edge is proven yet.
+# =====================================================================
+[futures]
+# "paper" is the only mode that exists. Anything else refuses to start.
+mode = "paper"
+# Contract preset (btcbot/futures/contract.py): coinbase_us_bip,
+# kraken_us_perp or generic. Fees and margin rates are cautious defaults;
+# check them in your exchange account before trusting any number.
+contract = "coinbase_us_bip"
+start_equity = 10000.0
+data_dir = "data"
+# Candle size the strategy trades on. 14400 = 4 hours (the only timeframe
+# that held up out of sample in the first backtest); 3600 = 1 hour.
+timeframe_seconds = 14400
+# Funding charged each hour while a position is open (longs pay when
+# positive). 0.0000125 = 0.00125%/h, about 11% a year.
+assumed_funding_per_hour = 0.0000125
+# No new entries if the price is older than this many seconds.
+stale_seconds = 15
+
+[futures.strategy]
+kind = "trend"          # trend, breakout or meanrev
+fast = 30
+slow = 50
+stop_atr = 2.0
+trail_atr = 5.0
+atr_n = 14
+allow_short = true
+# UTC hours with no new entries, e.g. [0,1,2,3,4,5,6,7] for Asian hours
+skip_hours = []
+regime_ema = 0
+
+[futures.risk]
+# The bot's own leverage cap (the exchange allows up to 10x).
+max_leverage = 3.0
+# Lose about this fraction of the account when a stop is hit (fees included).
+risk_per_trade = 0.01
+min_stop_frac = 0.002
+max_stop_frac = 0.06
+# Liquidation must be this many times further than the stop, and at least
+# min_liq_distance away (fraction of price).
+liq_buffer = 3.0
+min_liq_distance = 0.10
+# Close everything and stop for the UTC day at this loss.
+daily_loss_limit = 0.03
+# Close everything and stop until a person resets it at this drawdown.
+max_drawdown = 0.15
+max_consecutive_losses = 4
+cooldown_hours = 12.0
+max_trades_per_day = 6
+max_notional_usd = 50000.0
+slippage = 0.0002

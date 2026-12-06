@@ -1,0 +1,44 @@
+{
+  "tried": 68,
+  "best_params": {
+    "kind": "trend",
+    "fast": 20,
+    "slow": 50,
+    "stop_atr": 2.0,
+    "trail_atr": 5.0
+  },
+  "train": {
+    "from": "2026-05-12",
+    "to": "2026-09-28",
+    "trades": 48,
+    "win_rate": 0.312,
+    "return_pct": 18.29,
+    "buy_hold_1x_pct": 3.18,
+    "max_drawdown_pct": 9.74,
+    "profit_factor": 1.73,
+    "avg_R": 0.438,
+    "fees": 425.11,
+    "funding": 8.16,
+    "avg_leverage": 0.84,
+    "max_leverage": 1.63,
+    "liquidations": 0,
+    "risk_halts": 0
+  },
+  "test_unseen": {
+    "from": "2026-09-28",
+    "to": "2026-12-06",
+    "trades": 26,
+    "win_rate": 0.192,
+    "return_pct": -6.56,
+    "buy_hold_1x_pct": -44.08,
+    "max_drawdown_pct": 11.09,
+    "profit_factor": 0.6,
+    "avg_R": -0.216,
+    "fees": 185.93,
+    "funding": -27.11,
+    "avg_leverage": 0.76,
+    "max_leverage": 1.45,
+    "liquidations": 0,
+    "risk_halts": 0
+  }
+}
