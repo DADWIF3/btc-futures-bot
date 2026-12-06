@@ -19,9 +19,15 @@ Honest-test tools:
   --walk-forward   picks the best settings on the first 2/3 of the data and
                    reports how those settings did on the last 1/3, which
                    they never saw.
+  --rolling        the same, repeated: re-picks the settings every
+                   --test-bars candles on the --train-bars before them, so
+                   every test window is unseen and there are many of them.
 
     python -m futbot.backtest --bars data/hl_1h.csv --kind trend
     python -m futbot.backtest --bars data/hl_1h.csv --walk-forward
+    python -m futbot.backtest --bars data/hl_4h.csv --kind all --rolling
+
+Settings come from config.toml (or --config); flags override them.
 """
 from __future__ import annotations
 
@@ -34,6 +40,7 @@ import time
 from dataclasses import dataclass, field
 
 from .account import ClosedTrade, PaperAccount
+from .config import load_config
 from .contract import ContractSpec, get_spec
 from .data import Bar, load_bars, load_funding
 from .risk import EntryPlan, RiskConfig, RiskManager
@@ -141,6 +148,15 @@ def run_backtest(bars: list[Bar], params: Params, spec: ContractSpec, risk_cfg: 
         risk.on_trade_closed(ts, tr.net)
 
     for i, b in enumerate(bars):
+        # 0) funding for every hour boundary crossed during the previous
+        #    candle, charged before this open's fills: a position opened at
+        #    this open didn't hold those hours, one closed at it did
+        h = b.t // 3600
+        while last_funding_hour < h:
+            last_funding_hour += 1
+            if acct.pos is not None:
+                rate = (funding or {}).get(last_funding_hour * 3600, default_funding if not funding else 0.0)
+                acct.charge_funding(rate, b.o)
         # 1) orders decided at the previous close fill at this open
         if pending_exit and acct.pos is not None:
             _close(b.o * (1 - acct.pos.side * slip), b.t, pending_exit)
@@ -155,13 +171,6 @@ def run_backtest(bars: list[Bar], params: Params, spec: ContractSpec, risk_cfg: 
                 key = re.sub(r"\s*\(.*\)$", "", plan)   # group "stop too wide (7.1%)" etc.
                 refused[key] = refused.get(key, 0) + 1
         pending_entry = None
-        # 2) funding for every hour boundary crossed
-        h = b.t // 3600
-        while last_funding_hour < h:
-            last_funding_hour += 1
-            if acct.pos is not None:
-                rate = (funding or {}).get(last_funding_hour * 3600, default_funding if not funding else 0.0)
-                acct.charge_funding(rate, b.o)
         # 3) stops / liquidation / targets inside this candle
         stop_out(b)
         # 4) risk checks on the close
@@ -182,6 +191,13 @@ def run_backtest(bars: list[Bar], params: Params, spec: ContractSpec, risk_cfg: 
                 p.stop = new_stop
             if exit_now:
                 pending_exit = why
+                # an exit signal can be an entry signal the other way (the
+                # trend crossover that ends a long starts a short): without
+                # this the reverse trade is never taken
+                if i + 1 < len(bars):
+                    sig = strat.entry(i)
+                    if sig is not None and sig.side != p.side:
+                        pending_entry = sig
         elif i + 1 < len(bars) and not reason:
             pending_entry = strat.entry(i)
         curve.append((b.t, acct.equity(b.c)))
@@ -235,6 +251,69 @@ def walk_forward(bars, base: Params, spec, risk_cfg, equity, funding, min_trades
                 buy_hold_1x_pct=round(100 * (bars[-1].c / bars[cut].o - 1), 2))}
 
 
+def _best_on(train, base: Params, spec, risk_cfg, equity, funding, min_trades):
+    rows = []
+    for kind in ([base.kind] if base.kind != "all" else list(GRID)):
+        g = GRID[kind]
+        for combo in itertools.product(*g.values()):
+            p = Params.from_dict(dict(base.__dict__, kind=kind, **dict(zip(g.keys(), combo))))
+            if kind == "trend" and p.fast >= p.slow:
+                continue
+            r = run_backtest(train, p, spec, risk_cfg, equity, funding)
+            if len(r.trades) >= min_trades:
+                rows.append((r.ret, p))
+    rows.sort(key=lambda x: x[0], reverse=True)
+    return rows[0][1] if rows else None
+
+
+def rolling_walk_forward(bars, base: Params, spec, risk_cfg, equity, funding,
+                         train_bars: int = 1500, test_bars: int = 300, min_trades: int = 6,
+                         warmup: int = 200) -> dict:
+    """Walk forward in steps: pick the best settings on `train_bars`, trade
+    them on the next `test_bars` they never saw, slide forward by
+    `test_bars`, repeat. Every test window is out of sample, so the
+    combined result is far more honest than one 2/3 - 1/3 split."""
+    windows, growth, all_trades = [], 1.0, []
+    start = train_bars
+    while start + test_bars // 2 <= len(bars):
+        train = bars[start - train_bars:start]
+        end = min(start + test_bars, len(bars))
+        best = _best_on(train, base, spec, risk_cfg, equity, funding, min_trades)
+        if best is None:
+            windows.append({"from": time.strftime("%Y-%m-%d", time.gmtime(bars[start].t)),
+                            "skipped": "no settings had enough trades"})
+            start += test_bars
+            continue
+        r = run_backtest(bars[max(0, start - warmup):end], best, spec, risk_cfg, equity, funding)
+        t0 = bars[start].t
+        r.trades = [t for t in r.trades if t.opened_ts >= t0]
+        eq0 = next((e for t, e in r.equity_curve if t >= t0), r.start_equity)
+        ret = r.end_equity / eq0 - 1
+        growth *= 1 + ret
+        all_trades += r.trades
+        windows.append({"from": time.strftime("%Y-%m-%d", time.gmtime(t0)),
+                        "to": time.strftime("%Y-%m-%d", time.gmtime(bars[end - 1].t)),
+                        "params": {k: v for k, v in best.__dict__.items()
+                                   if k in GRID[best.kind] or k == "kind"},
+                        "trades": len(r.trades), "return_pct": round(100 * ret, 2),
+                        "buy_hold_1x_pct": round(100 * (bars[end - 1].c / bars[start].o - 1), 2)})
+        start += test_bars
+    n = len(all_trades)
+    wins = [t for t in all_trades if t.net > 0]
+    gl = -sum(t.net for t in all_trades if t.net <= 0)
+    tested = [w for w in windows if "return_pct" in w]
+    return {"windows": windows,
+            "combined_out_of_sample": {
+                "windows": len(tested),
+                "positive_windows": sum(1 for w in tested if w["return_pct"] > 0),
+                "trades": n,
+                "return_pct": round(100 * (growth - 1), 2),
+                "win_rate": round(len(wins) / n, 3) if n else None,
+                "profit_factor": round(sum(t.net for t in wins) / gl, 2) if gl > 0 else None,
+                "avg_R": round(sum(t.r_multiple for t in all_trades) / n, 3) if n else None,
+                "liquidations": sum(1 for t in all_trades if t.exit_reason == "LIQUIDATED")}}
+
+
 def _summ_from(r: Result, t0: int, last: Bar) -> dict:
     eq0 = next((e for t, e in r.equity_curve if t >= t0), r.start_equity)
     s = r.summary()
@@ -249,42 +328,66 @@ def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--bars", required=True, help="candle CSV from futbot.data")
     ap.add_argument("--funding", help="funding CSV (optional)")
-    ap.add_argument("--kind", default="trend", help="trend, breakout, meanrev or all")
-    ap.add_argument("--contract", default="coinbase_us_bip")
+    ap.add_argument("--config", help="settings file (default: config.toml). Strategy, risk and "
+                    "contract come from it unless a flag below overrides them")
+    ap.add_argument("--kind", help="trend, breakout, meanrev or all (default: from config)")
+    ap.add_argument("--contract")
     ap.add_argument("--taker-fee", type=float)
-    ap.add_argument("--equity", type=float, default=10_000)
-    ap.add_argument("--max-leverage", type=float, default=3.0)
-    ap.add_argument("--risk", type=float, default=0.01, help="fraction of equity risked per trade")
+    ap.add_argument("--equity", type=float)
+    ap.add_argument("--max-leverage", type=float)
+    ap.add_argument("--risk", type=float, help="fraction of equity risked per trade")
     ap.add_argument("--long-only", action="store_true")
     ap.add_argument("--skip-hours", default="", help="UTC hours with no entries, e.g. 0-7")
     ap.add_argument("--periods", type=int, default=3)
-    ap.add_argument("--walk-forward", action="store_true")
+    ap.add_argument("--walk-forward", action="store_true", help="one split: best of the grid on "
+                    "the first 2/3, run on the last 1/3")
+    ap.add_argument("--rolling", action="store_true", help="rolling walk-forward: re-pick the "
+                    "settings every --test-bars candles on the previous --train-bars")
+    ap.add_argument("--train-bars", type=int, default=1500)
+    ap.add_argument("--test-bars", type=int, default=300)
     ap.add_argument("--trades", action="store_true", help="print every trade")
     a = ap.parse_args(argv)
 
+    fc = load_config(a.config).get("futures", {})
     bars = load_bars(a.bars)
     funding = load_funding(a.funding) if a.funding else None
-    spec = get_spec(a.contract, {"taker_fee": a.taker_fee})
-    rc = RiskConfig(max_leverage=a.max_leverage, risk_per_trade=a.risk)
-    skip = []
+    spec = get_spec(a.contract or fc.get("contract", "coinbase_us_bip"),
+                    dict(fc.get("contract_overrides") or {}, taker_fee=a.taker_fee))
+    risk_d = dict(fc.get("risk") or {})
+    if a.max_leverage is not None:
+        risk_d["max_leverage"] = a.max_leverage
+    if a.risk is not None:
+        risk_d["risk_per_trade"] = a.risk
+    rc = RiskConfig.from_dict(risk_d)
+    equity = a.equity if a.equity is not None else float(fc.get("start_equity", 10_000))
+    strat_d = dict(fc.get("strategy") or {})
+    if a.kind:
+        strat_d["kind"] = a.kind
+    if a.long_only:
+        strat_d["allow_short"] = False
     if a.skip_hours:
         lo, _, hi = a.skip_hours.partition("-")
-        skip = list(range(int(lo), int(hi or lo) + 1))
-    base = Params(kind=a.kind, allow_short=not a.long_only, skip_hours=skip)
+        strat_d["skip_hours"] = list(range(int(lo), int(hi or lo) + 1))
+    base = Params.from_dict(strat_d)
+    print(f"# settings: {base.__dict__}  risk: {rc.__dict__}  contract: {spec.name}")
 
-    if a.walk_forward:
-        print(json.dumps(walk_forward(bars, base, spec, rc, a.equity, funding), indent=2))
+    if a.rolling:
+        print(json.dumps(rolling_walk_forward(bars, base, spec, rc, equity, funding,
+                                              a.train_bars, a.test_bars), indent=2))
         return
-    kinds = list(GRID) if a.kind == "all" else [a.kind]
+    if a.walk_forward:
+        print(json.dumps(walk_forward(bars, base, spec, rc, equity, funding), indent=2))
+        return
+    kinds = list(GRID) if base.kind == "all" else [base.kind]
     for kind in kinds:
-        p = Params.from_dict(dict(base.__dict__, kind=kind))
-        r = run_backtest(bars, p, spec, rc, a.equity, funding)
+        p = Params.from_dict(dict(strat_d, kind=kind))
+        r = run_backtest(bars, p, spec, rc, equity, funding)
         print(f"== {kind} (whole period)")
         print(json.dumps(r.summary()))
         if r.refused:
             print("   refused entries:", r.refused)
         for j, part in enumerate(split(bars, a.periods)):
-            pr = run_backtest(part, p, spec, rc, a.equity, funding)
+            pr = run_backtest(part, p, spec, rc, equity, funding)
             print(f"   period {j + 1}:", json.dumps({k: pr.summary()[k] for k in
                   ("from", "to", "trades", "return_pct", "buy_hold_1x_pct", "max_drawdown_pct")}))
         if a.trades:

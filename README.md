@@ -68,9 +68,11 @@ python -m futbot.data --interval 4h --out data/hl_4h.csv
 python -m futbot.data --funding --days 220 --out data/hl_funding.csv
 python -m futbot.data --source coinbase --interval 1h --days 365 --out data/cb_1h.csv
 
-# backtest (whole period + 3 sub-periods), and the honest walk-forward test
+# backtest (whole period + 3 sub-periods), and the honest walk-forward tests.
+# Strategy, risk and contract settings come from config.toml; flags override them.
 python -m futbot.backtest --bars data/hl_4h.csv --kind all
 python -m futbot.backtest --bars data/hl_4h.csv --kind all --walk-forward
+python -m futbot.backtest --bars data/hl_4h.csv --kind all --rolling   # re-picks settings every 300 candles
 
 # paper trading
 python -m futbot.paper
@@ -80,6 +82,11 @@ python -m futbot.report
 On the VPS: `deploy/btc-futures-paper.service` (instructions inside). Raw backtest output is in `research/`.
 
 ## First backtest (6 Dec 2026)
+
+> **These numbers are out of date.** They were run before a bug fix: the trend
+> strategy never took the reverse trade after an opposite-crossover exit, so it
+> sat out every trend that followed one it had traded. Re-run the backtests
+> (including `--rolling`) before relying on any figure below.
 
 Data: Hyperliquid BTC perp candles: 4-hour from Aug 2024 (5,000 candles), 1-hour from May 2026,
 plus Hyperliquid hourly funding for the 1-hour test. $10,000 start, 0.05% taker fee, 0.02% slippage
