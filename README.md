@@ -26,8 +26,8 @@ Offshore perpetual exchanges (Binance, Bybit, ...) are not offered to US residen
 | Rule | Default | What it does |
 |---|---|---|
 | Stop-loss | always | No stop, no trade. |
-| Risk per trade | 1% | Size is set so a stop-out (fees and slippage included) loses about 1% of the account. |
-| Max leverage | 3x | The bot's own cap. The exchange allows 10x; the bot refuses a setting above the exchange's. |
+| Risk per trade | 1.5% | Size is set so a stop-out (fees and slippage included) loses about 1.5% of the account. |
+| Max leverage | 10x | The exchange's maximum; the bot refuses a setting above it. In practice the risk-per-trade sizing sets leverage. |
 | Liquidation guard | 3x the stop distance, and at least 10% away | If the minimum margin doesn't give that, the bot posts more margin. If the account can't, no trade. Liquidation is modelled as isolated margin (conservative). |
 | Daily loss limit | 3% | Close everything; no new trades until the next UTC day. |
 | Drawdown kill switch | 15% below peak | Close everything and stop until a person runs `python -m futbot.paper --reset-kill`. |
