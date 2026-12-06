@@ -44,8 +44,11 @@ looks like. Raising `risk_per_trade` raises leverage *and* drawdown.
 ## How it works
 
 * `data.py` downloads candles (Hyperliquid, or Coinbase from the VPS) and funding rates.
-* `strategy.py`: three standard rule sets: `trend` (EMA crossover, ATR stop, trailing stop),
-  `breakout` (channel breakout), `meanrev` (Bollinger + RSI). Decisions at candle close only.
+* `strategy.py`: four rule sets: `trend` (EMA crossover, ATR stop, trailing stop),
+  `breakout` (channel breakout), `combo` (a breakout only when the EMA trend agrees),
+  `meanrev` (Bollinger + RSI). Optional filters: `er_n`/`min_er` (chop filter: skip entries
+  when price is going sideways) and `regime_ema` (only trade with the long-term trend).
+  Decisions at candle close only.
 * `risk.py` sizes every trade and enforces the rules above.
 * `account.py` is the paper account (fees, funding, liquidation), shared by the backtest and the live paper trader.
 * `backtest.py`: fills at the next candle's open plus slippage; stop wins if a candle touches stop and target;
@@ -73,6 +76,7 @@ python -m futbot.data --source coinbase --interval 1h --days 365 --out data/cb_1
 python -m futbot.backtest --bars data/hl_4h.csv --kind all
 python -m futbot.backtest --bars data/hl_4h.csv --kind all --walk-forward
 python -m futbot.backtest --bars data/hl_4h.csv --kind all --rolling   # re-picks settings every 300 candles
+python -m futbot.backtest --bars data/hl_4h.csv --compare   # every strategy + filter, ranked on unseen data
 
 # paper trading
 python -m futbot.paper
