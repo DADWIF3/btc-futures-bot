@@ -84,10 +84,11 @@ skip_hours = []
 regime_ema = 0
 
 [futures.risk]
-# The bot's own leverage cap (the exchange allows up to 10x).
-max_leverage = 3.0
+# The bot's own leverage cap: the exchange's 10x (can't be set higher).
+# Size still comes from risk_per_trade, so most trades use far less.
+max_leverage = 10.0
 # Lose about this fraction of the account when a stop is hit (fees included).
-risk_per_trade = 0.01
+risk_per_trade = 0.015
 min_stop_frac = 0.002
 max_stop_frac = 0.06
 # Liquidation must be this many times further than the stop, and at least
@@ -101,5 +102,5 @@ max_drawdown = 0.15
 max_consecutive_losses = 4
 cooldown_hours = 12.0
 max_trades_per_day = 6
-max_notional_usd = 50000.0
+max_notional_usd = 100000.0   # 10x a $10k account
 slippage = 0.0002

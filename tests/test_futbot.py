@@ -1,4 +1,5 @@
 import math
+import time
 
 import pytest
 
@@ -165,3 +166,80 @@ def test_kill_file_blocks_entries_and_flattens(tmp_path):
             px *= 1.002
         bot.on_bbo("coinbase", t + k * 60 + 1, px - 1, px + 1, "index")
     assert bot.acct.pos is None
+
+
+def _down_up_down(n1=150, n2=250, n3=300, step=14400):
+    prices, p = [], 50_000.0
+    for i in range(n1 + n2 + n3):
+        drift = -0.004 if i < n1 else (0.004 if i < n1 + n2 else -0.004)
+        p *= 1 + drift + 0.002 * math.sin(i)
+        prices.append(p)
+    return _bars(prices, step=step)
+
+
+def test_trend_takes_the_reverse_trade_after_a_crossover_exit():
+    bars = _down_up_down()
+    p = Params(kind="trend", fast=30, slow=50, stop_atr=2, trail_atr=50)
+    r = run_backtest(bars, p, SPEC, RiskConfig(), 10_000)
+    sides = [t.side for t in r.trades]
+    assert sides[:2] == [1, -1]
+    assert r.trades[0].exit_reason == "opposite crossover"
+    # the short opens at the same open the long closes at
+    assert r.trades[1].opened_ts == r.trades[0].closed_ts
+
+
+def test_paper_bot_reverses_on_crossover(tmp_path):
+    cfg = {"futures": {"timeframe_seconds": 60, "start_equity": 10_000,
+                       "strategy": {"kind": "trend", "fast": 3, "slow": 8, "trail_atr": 50,
+                                    "stop_atr": 3},
+                       "risk": {"min_stop_frac": 0.0005}}}
+    bot = FuturesPaperBot(cfg, tmp_path)
+    t, px = 1_000_000 * 60.0, 100_000.0
+    for k in range(80):
+        if 30 <= k < 45:
+            px *= 1.002
+        elif k >= 45:
+            px *= 0.9985
+        for s in (1, 30, 59):
+            bot.on_bbo("coinbase", t + k * 60 + s, px - 1, px + 1, "index")
+    assert bot.acct.trades and bot.acct.trades[0].side == 1
+    assert bot.acct.trades[0].exit_reason == "opposite crossover"
+    assert bot.acct.pos is not None and bot.acct.pos.side == -1
+
+
+def test_warm_up_builds_4h_candles_from_coinbase_1h(tmp_path, monkeypatch):
+    import futbot.paper as paper
+    now = 1_800_000_000
+    hourly = [Bar(now // 3600 * 3600 - k * 3600, 1, 2, 0.5, 1.5) for k in range(400, 0, -1)]
+    asked = []
+    monkeypatch.setattr(paper, "fetch_coinbase", lambda name, days: asked.append(name) or hourly)
+    monkeypatch.setattr(paper, "fetch_hyperliquid", lambda *a: pytest.fail("should not fall back"))
+    monkeypatch.setattr(paper.time, "time", lambda: now)
+    bot = FuturesPaperBot({"futures": {"timeframe_seconds": 14400}}, tmp_path)
+    bot.warm_up()
+    assert asked == ["1h"]
+    ts = [c.t for c in bot.candles.candles]
+    assert ts and all(x % 14400 == 0 for x in ts) and ts[-1] < now // 14400 * 14400
+
+
+def test_rolling_walk_forward_is_all_out_of_sample():
+    from futbot.backtest import rolling_walk_forward
+    bars = _down_up_down(300, 300, 300)
+    out = rolling_walk_forward(bars, Params(kind="trend"), SPEC, RiskConfig(), 10_000, None,
+                               train_bars=400, test_bars=200, min_trades=1)
+    tested = [w for w in out["windows"] if "return_pct" in w]
+    assert tested and out["combined_out_of_sample"]["windows"] == len(tested)
+    assert tested[0]["from"] == time.strftime("%Y-%m-%d", time.gmtime(bars[400].t))
+
+
+def test_backtest_cli_uses_config(tmp_path, capsys):
+    from futbot.backtest import main
+    from futbot.data import save_bars
+    save_bars(tmp_path / "b.csv", _down_up_down())
+    (tmp_path / "c.toml").write_text(
+        '[futures]\ncontract = "generic"\n[futures.strategy]\nkind = "breakout"\nchannel = 30\n'
+        '[futures.risk]\nrisk_per_trade = 0.005\n')
+    main(["--bars", str(tmp_path / "b.csv"), "--config", str(tmp_path / "c.toml"), "--periods", "1"])
+    out = capsys.readouterr().out
+    assert "== breakout" in out and "'channel': 30" in out
+    assert "'risk_per_trade': 0.005" in out and "contract: generic" in out

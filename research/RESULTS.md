@@ -1,5 +1,10 @@
 ## First backtest (6 Dec 2026)
 
+> **These numbers are out of date.** They were run before a bug fix: the trend
+> strategy never took the reverse trade after an opposite-crossover exit, so it
+> sat out every trend that followed one it had traded. Re-run the backtests
+> (including `--rolling`) before relying on any figure below.
+
 Data: Hyperliquid BTC perp candles: 4-hour from Aug 2024 (5,000 candles), 1-hour from May 2026,
 plus Hyperliquid hourly funding for the 1-hour test. $10,000 start, 0.05% taker fee, 0.02% slippage
 per fill, default risk rules. Over Aug 2024 to Dec 2026 BTC fell 28% (and 32% since March 2026).

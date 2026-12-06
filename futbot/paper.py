@@ -38,13 +38,14 @@ from .config import load_config
 from .account import PaperAccount, Position
 from .broker import make_broker
 from .contract import get_spec
-from .data import Bar, fetch_coinbase, fetch_hyperliquid
+from .data import Bar, fetch_coinbase, fetch_hyperliquid, resample
 from .risk import EntryPlan, RiskConfig, RiskManager, RiskState
 from .strategy import OpenTrade, Params, Strategy
 
 log = logging.getLogger("futures.paper")
 
 TF_NAMES = {60: "1m", 300: "5m", 900: "15m", 3600: "1h", 14400: "4h", 86400: "1d"}
+COINBASE_GRANULARITIES = {60, 300, 900, 3600, 21600, 86400}
 
 
 class PriceBoard:
@@ -123,9 +124,22 @@ class FuturesPaperBot:
         if not name:
             return
         days = self.tf * (self.strategy.warmup + 50) / 86400
-        for fetch in (fetch_coinbase, fetch_hyperliquid):
+
+        def coinbase(name: str, days: float) -> list[Bar]:
+            # Coinbase has no 4h candles (only 1m 5m 15m 1h 6h 1d): build
+            # anything it lacks from 1h candles
+            if self.tf in COINBASE_GRANULARITIES:
+                return fetch_coinbase(name, days)
+            if self.tf % 3600:
+                raise ValueError(f"Coinbase can't build {name} candles")
+            return resample(fetch_coinbase("1h", days + self.tf / 86400), self.tf)
+
+        coinbase.__name__ = "fetch_coinbase"
+        for fetch in (coinbase, fetch_hyperliquid):
             try:
                 bars = fetch(name, days)
+                if not bars:
+                    raise ValueError("no candles returned")
                 break
             except Exception as e:
                 log.warning("history from %s failed: %s", fetch.__name__, e)
@@ -204,6 +218,7 @@ class FuturesPaperBot:
         self._event("candle", t=c.t, o=c.o, h=c.h, l=c.l, c=c.c,
                     equity=round(self.acct.equity(c.c), 2), pos=self.acct.pos.side if self.acct.pos else 0)
         p = self.acct.pos
+        exited_side = 0
         if p is not None:
             ot = OpenTrade(p.side, p.entry, p.stop, p.entry_index, p.target, p.best)
             # entry_index is stored as a candle time in paper mode
@@ -214,17 +229,26 @@ class FuturesPaperBot:
                 if new_stop != p.stop:
                     self._event("stop_moved", old=round(p.stop, 2), new=round(new_stop, 2))
                 p.stop = new_stop
-            if exit_now:
+            if not exit_now:
+                self._save()
+                return
+            # exit now at the current price, then fall through to the entry
+            # check: the signal that ends a trade can start one the other way
+            if self.last_price is None:
                 self._pending_exit = why
-            self._save()
-            return
+                self._save()
+                return
+            exited_side = p.side
+            self._close(self.last_price, t, why)
+        else:
+            self._save()   # keeps the risk state (peak, day start) current
         if self.kill_path.exists():
             return
         if self.last_price is None or t - self.last_price_t > self.stale:
             self._event("skip", reason="stale price")
             return
         sig = self.strategy.entry(i)
-        if sig is None:
+        if sig is None or sig.side == exited_side:
             return
         fill = self.broker.entry_fill(sig.side, self.last_price)
         plan = self.risk.plan_entry(t, self.acct.equity(), sig.side, fill, sig.stop)
