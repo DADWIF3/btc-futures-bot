@@ -323,3 +323,17 @@ def test_best_now_prints_a_strategy_block(tmp_path, capsys):
     main(["--bars", str(tmp_path / "b.csv"), "--best-now", "breakout", "--train-bars", "900"])
     out = capsys.readouterr().out
     assert '[futures.strategy]\nkind = "breakout"' in out and "channel = " in out
+
+
+def test_warm_up_builds_30m_candles_from_coinbase_15m(tmp_path, monkeypatch):
+    import futbot.paper as paper
+    now = 1_800_000_000
+    quarter = [Bar(now // 900 * 900 - k * 900, 1, 2, 0.5, 1.5) for k in range(400, 0, -1)]
+    asked = []
+    monkeypatch.setattr(paper, "fetch_coinbase", lambda name, days: asked.append(name) or quarter)
+    monkeypatch.setattr(paper, "fetch_hyperliquid", lambda *a: pytest.fail("should not fall back"))
+    monkeypatch.setattr(paper.time, "time", lambda: now)
+    bot = FuturesPaperBot({"futures": {"timeframe_seconds": 1800}}, tmp_path)
+    bot.warm_up()
+    assert asked == ["15m"]
+    assert all(c.t % 1800 == 0 for c in bot.candles.candles)

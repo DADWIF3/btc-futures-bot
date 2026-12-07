@@ -38,13 +38,13 @@ from .config import load_config
 from .account import PaperAccount, Position
 from .broker import make_broker
 from .contract import get_spec
-from .data import Bar, fetch_coinbase, fetch_hyperliquid, resample
+from .data import INTERVAL_SECONDS, Bar, fetch_coinbase, fetch_hyperliquid, resample
 from .risk import EntryPlan, RiskConfig, RiskManager, RiskState
 from .strategy import OpenTrade, Params, Strategy
 
 log = logging.getLogger("futures.paper")
 
-TF_NAMES = {60: "1m", 300: "5m", 900: "15m", 3600: "1h", 14400: "4h", 86400: "1d"}
+TF_NAMES = {60: "1m", 300: "5m", 900: "15m", 1800: "30m", 3600: "1h", 14400: "4h", 86400: "1d"}
 COINBASE_GRANULARITIES = {60, 300, 900, 3600, 21600, 86400}
 
 
@@ -126,13 +126,15 @@ class FuturesPaperBot:
         days = self.tf * (self.strategy.warmup + 50) / 86400
 
         def coinbase(name: str, days: float) -> list[Bar]:
-            # Coinbase has no 4h candles (only 1m 5m 15m 1h 6h 1d): build
-            # anything it lacks from 1h candles
+            # Coinbase has no 30m or 4h candles (only 1m 5m 15m 1h 6h 1d):
+            # build them from the largest size that divides evenly
             if self.tf in COINBASE_GRANULARITIES:
                 return fetch_coinbase(name, days)
-            if self.tf % 3600:
+            base = max((g for g in COINBASE_GRANULARITIES if self.tf % g == 0), default=0)
+            if not base:
                 raise ValueError(f"Coinbase can't build {name} candles")
-            return resample(fetch_coinbase("1h", days + self.tf / 86400), self.tf)
+            base_name = {v: k for k, v in INTERVAL_SECONDS.items()}[base]
+            return resample(fetch_coinbase(base_name, days + self.tf / 86400), self.tf)
 
         coinbase.__name__ = "fetch_coinbase"
         for fetch in (coinbase, fetch_hyperliquid):
