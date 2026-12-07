@@ -1,0 +1,26 @@
+# systemd template for extra paper bots, one per strategy variant. PAPER ONLY.
+# Each instance NAME runs with config.NAME.toml (which extends config.toml)
+# and keeps its own account, trades and KILL file in data/NAME/.
+#
+# Set up with deploy/setup_variants.sh, or by hand:
+#   sudo cp deploy/btc-futures-paper@.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now btc-futures-paper@breakout_chop
+# Watch it:       journalctl -u btc-futures-paper@breakout_chop -f
+# How it's doing: .venv/bin/python -m futbot.report --dir data/breakout_chop
+# Emergency stop: touch data/breakout_chop/KILL   (delete the file to resume)
+[Unit]
+Description=BTC futures leverage bot, %i variant (paper only)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=ubuntu
+WorkingDirectory=/home/ubuntu/btc-futures-bot
+Environment=FUTBOT_CONFIG=/home/ubuntu/btc-futures-bot/config.%i.toml
+ExecStart=/home/ubuntu/btc-futures-bot/.venv/bin/python -m futbot.paper
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

@@ -26,6 +26,7 @@ Honest-test tools:
     python -m futbot.backtest --bars data/hl_1h.csv --kind trend
     python -m futbot.backtest --bars data/hl_1h.csv --walk-forward
     python -m futbot.backtest --bars data/hl_4h.csv --kind all --rolling
+    python -m futbot.backtest --bars data/hl_4h.csv --compare
 
 Settings come from config.toml (or --config); flags override them.
 """
@@ -102,7 +103,9 @@ class Result:
 
 def run_backtest(bars: list[Bar], params: Params, spec: ContractSpec, risk_cfg: RiskConfig,
                  start_equity: float = 10_000.0, funding: dict[int, float] | None = None,
-                 default_funding: float = DEFAULT_FUNDING_PER_HOUR) -> Result:
+                 default_funding: float = DEFAULT_FUNDING_PER_HOUR, trade_from: int = 0) -> Result:
+    """trade_from: no entries fill before this time (the candles before it
+    only warm up the indicators)."""
     strat = Strategy(params)
     strat.prepare(bars)
     risk = RiskManager(risk_cfg, spec)
@@ -194,11 +197,11 @@ def run_backtest(bars: list[Bar], params: Params, spec: ContractSpec, risk_cfg: 
                 # an exit signal can be an entry signal the other way (the
                 # trend crossover that ends a long starts a short): without
                 # this the reverse trade is never taken
-                if i + 1 < len(bars):
+                if i + 1 < len(bars) and bars[i + 1].t >= trade_from:
                     sig = strat.entry(i)
                     if sig is not None and sig.side != p.side:
                         pending_entry = sig
-        elif i + 1 < len(bars) and not reason:
+        elif i + 1 < len(bars) and not reason and bars[i + 1].t >= trade_from:
             pending_entry = strat.entry(i)
         curve.append((b.t, acct.equity(b.c)))
     if acct.pos is not None and bars:
@@ -219,8 +222,27 @@ def split(bars: list[Bar], n: int) -> list[list[Bar]]:
 GRID = {
     "trend": {"fast": [10, 20, 30], "slow": [50, 100], "stop_atr": [2.0, 3.0], "trail_atr": [3.0, 5.0]},
     "breakout": {"channel": [24, 48, 96], "exit_channel": [12, 24], "stop_atr": [2.0, 3.0], "trail_atr": [3.0, 5.0]},
+    "combo": {"channel": [24, 48], "exit_channel": [12, 24], "slow": [50, 100], "stop_atr": [2.0, 3.0],
+              "trail_atr": [5.0]},
     "meanrev": {"bb_k": [2.0, 2.5, 3.0], "rsi_low": [20, 30], "stop_atr": [1.5, 2.5], "max_hold": [12, 24]},
 }
+
+# Strategy variants for --compare. Each one gets the same rolling
+# walk-forward: settings re-picked from its own grid on past data only.
+VARIANTS = {
+    "trend": ("trend", {}),
+    "trend + chop filter": ("trend", {"er_n": [30], "min_er": [0.2, 0.3]}),
+    "trend + 200-candle EMA filter": ("trend", {"regime_ema": [200]}),
+    "breakout": ("breakout", {}),
+    "breakout + chop filter": ("breakout", {"er_n": [30], "min_er": [0.2, 0.3]}),
+    "combo (breakout + trend)": ("combo", {}),
+    "combo + chop filter": ("combo", {"er_n": [30], "min_er": [0.2, 0.3]}),
+    "meanrev": ("meanrev", {}),
+}
+
+
+def _grid_for(kind: str, extra: dict | None = None) -> dict:
+    return dict(GRID[kind], **(extra or {}))
 
 
 def walk_forward(bars, base: Params, spec, risk_cfg, equity, funding, min_trades=8):
@@ -251,10 +273,10 @@ def walk_forward(bars, base: Params, spec, risk_cfg, equity, funding, min_trades
                 buy_hold_1x_pct=round(100 * (bars[-1].c / bars[cut].o - 1), 2))}
 
 
-def _best_on(train, base: Params, spec, risk_cfg, equity, funding, min_trades):
+def _best_on(train, base: Params, spec, risk_cfg, equity, funding, min_trades, grids=None):
     rows = []
-    for kind in ([base.kind] if base.kind != "all" else list(GRID)):
-        g = GRID[kind]
+    grids = grids or {k: GRID[k] for k in ([base.kind] if base.kind != "all" else list(GRID))}
+    for kind, g in grids.items():
         for combo in itertools.product(*g.values()):
             p = Params.from_dict(dict(base.__dict__, kind=kind, **dict(zip(g.keys(), combo))))
             if kind == "trend" and p.fast >= p.slow:
@@ -268,7 +290,7 @@ def _best_on(train, base: Params, spec, risk_cfg, equity, funding, min_trades):
 
 def rolling_walk_forward(bars, base: Params, spec, risk_cfg, equity, funding,
                          train_bars: int = 1500, test_bars: int = 300, min_trades: int = 6,
-                         warmup: int = 200) -> dict:
+                         warmup: int = 250, grids: dict | None = None) -> dict:
     """Walk forward in steps: pick the best settings on `train_bars`, trade
     them on the next `test_bars` they never saw, slide forward by
     `test_bars`, repeat. Every test window is out of sample, so the
@@ -278,14 +300,15 @@ def rolling_walk_forward(bars, base: Params, spec, risk_cfg, equity, funding,
     while start + test_bars // 2 <= len(bars):
         train = bars[start - train_bars:start]
         end = min(start + test_bars, len(bars))
-        best = _best_on(train, base, spec, risk_cfg, equity, funding, min_trades)
+        best = _best_on(train, base, spec, risk_cfg, equity, funding, min_trades, grids)
         if best is None:
             windows.append({"from": time.strftime("%Y-%m-%d", time.gmtime(bars[start].t)),
                             "skipped": "no settings had enough trades"})
             start += test_bars
             continue
-        r = run_backtest(bars[max(0, start - warmup):end], best, spec, risk_cfg, equity, funding)
         t0 = bars[start].t
+        r = run_backtest(bars[max(0, start - warmup):end], best, spec, risk_cfg, equity, funding,
+                         trade_from=t0)
         r.trades = [t for t in r.trades if t.opened_ts >= t0]
         eq0 = next((e for t, e in r.equity_curve if t >= t0), r.start_equity)
         ret = r.end_equity / eq0 - 1
@@ -294,7 +317,7 @@ def rolling_walk_forward(bars, base: Params, spec, risk_cfg, equity, funding,
         windows.append({"from": time.strftime("%Y-%m-%d", time.gmtime(t0)),
                         "to": time.strftime("%Y-%m-%d", time.gmtime(bars[end - 1].t)),
                         "params": {k: v for k, v in best.__dict__.items()
-                                   if k in GRID[best.kind] or k == "kind"},
+                                   if k in (grids or GRID)[best.kind] or k == "kind"},
                         "trades": len(r.trades), "return_pct": round(100 * ret, 2),
                         "buy_hold_1x_pct": round(100 * (bars[end - 1].c / bars[start].o - 1), 2)})
         start += test_bars
@@ -312,6 +335,21 @@ def rolling_walk_forward(bars, base: Params, spec, risk_cfg, equity, funding,
                 "profit_factor": round(sum(t.net for t in wins) / gl, 2) if gl > 0 else None,
                 "avg_R": round(sum(t.r_multiple for t in all_trades) / n, 3) if n else None,
                 "liquidations": sum(1 for t in all_trades if t.exit_reason == "LIQUIDATED")}}
+
+
+def compare(bars, base: Params, spec, risk_cfg, equity, funding, train_bars=1500,
+            test_bars=300) -> list[dict]:
+    """Rolling walk-forward for every variant, ranked by combined unseen
+    return. Each variant only ever trades settings picked on earlier data."""
+    rows = []
+    for name, (kind, extra) in VARIANTS.items():
+        b = Params.from_dict(dict(base.__dict__, kind=kind, er_n=0, regime_ema=0))
+        r = rolling_walk_forward(bars, b, spec, risk_cfg, equity, funding, train_bars, test_bars,
+                                 grids={kind: _grid_for(kind, extra)})
+        c = r["combined_out_of_sample"]
+        rows.append(dict(variant=name, **c))
+    rows.sort(key=lambda x: x["return_pct"], reverse=True)
+    return rows
 
 
 def _summ_from(r: Result, t0: int, last: Bar) -> dict:
@@ -343,6 +381,11 @@ def main(argv: list[str] | None = None) -> None:
                     "the first 2/3, run on the last 1/3")
     ap.add_argument("--rolling", action="store_true", help="rolling walk-forward: re-pick the "
                     "settings every --test-bars candles on the previous --train-bars")
+    ap.add_argument("--compare", action="store_true", help="rolling walk-forward for every "
+                    "strategy variant (filters, combo, ...), ranked on unseen data")
+    ap.add_argument("--best-now", metavar="VARIANT", help="pick settings for one --compare "
+                    "variant on the latest --train-bars candles (what the rolling test would "
+                    "trade next) and print them as a [futures.strategy] block")
     ap.add_argument("--train-bars", type=int, default=1500)
     ap.add_argument("--test-bars", type=int, default=300)
     ap.add_argument("--trades", action="store_true", help="print every trade")
@@ -371,6 +414,28 @@ def main(argv: list[str] | None = None) -> None:
     base = Params.from_dict(strat_d)
     print(f"# settings: {base.__dict__}  risk: {rc.__dict__}  contract: {spec.name}")
 
+    if a.best_now:
+        if a.best_now not in VARIANTS:
+            raise SystemExit(f"unknown variant; choose from: {', '.join(VARIANTS)}")
+        kind, extra = VARIANTS[a.best_now]
+        b = Params.from_dict(dict(base.__dict__, kind=kind, er_n=0, regime_ema=0))
+        g = _grid_for(kind, extra)
+        best = _best_on(bars[-a.train_bars:], b, spec, rc, equity, funding, 6, {kind: g})
+        if best is None:
+            raise SystemExit("no settings made enough trades on the latest candles")
+        print("[futures.strategy]")
+        print(f'kind = "{kind}"')
+        for k in g:
+            print(f"{k} = {getattr(best, k)!r}")
+        return
+    if a.compare:
+        rows = compare(bars, base, spec, rc, equity, funding, a.train_bars, a.test_bars)
+        cols = ["variant", "windows", "positive_windows", "trades", "return_pct", "win_rate",
+                "profit_factor", "avg_R", "liquidations"]
+        print("\t".join(cols))
+        for r in rows:
+            print("\t".join(str(r.get(k)) for k in cols))
+        return
     if a.rolling:
         print(json.dumps(rolling_walk_forward(bars, base, spec, rc, equity, funding,
                                               a.train_bars, a.test_bars), indent=2))

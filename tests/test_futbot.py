@@ -243,3 +243,97 @@ def test_backtest_cli_uses_config(tmp_path, capsys):
     out = capsys.readouterr().out
     assert "== breakout" in out and "'channel': 30" in out
     assert "'risk_per_trade': 0.005" in out and "contract: generic" in out
+
+
+def test_efficiency_ratio():
+    from futbot.strategy import efficiency_ratio
+    straight = efficiency_ratio([float(i) for i in range(20)], 10)
+    assert straight[9] is None and straight[10] == pytest.approx(1.0) and straight[-1] == pytest.approx(1.0)
+    zigzag = efficiency_ratio([100.0 + (1 if i % 2 else 0) for i in range(21)], 10)
+    assert zigzag[-1] == pytest.approx(0.0)
+
+
+def test_chop_filter_blocks_entries_in_a_sideways_market():
+    import random
+    rnd, prices = random.Random(7), []
+    for i in range(400):   # noise around a flat level: no trend to follow
+        prices.append(100_000 + rnd.gauss(0, 400))
+    bars = _bars(prices)
+    plain = run_backtest(bars, Params(kind="trend", fast=5, slow=20), SPEC, RiskConfig(), 10_000)
+    filt = run_backtest(bars, Params(kind="trend", fast=5, slow=20, er_n=30, min_er=0.3),
+                        SPEC, RiskConfig(), 10_000)
+    assert len(plain.trades) > 5 and len(filt.trades) < len(plain.trades) / 2
+
+
+def test_combo_needs_breakout_and_trend_to_agree():
+    bars = _down_up_down()
+    r = run_backtest(bars, Params(kind="combo", fast=20, slow=50, channel=24, exit_channel=12),
+                     SPEC, RiskConfig(), 10_000)
+    assert r.trades
+    s = Strategy(Params(kind="combo", fast=20, slow=50, channel=24))
+    s.prepare(bars)
+    for t in r.trades:
+        i = next(k for k, b in enumerate(bars) if b.t == t.opened_ts) - 1   # signal candle
+        assert (s.ind["fast"][i] > s.ind["slow"][i]) == (t.side > 0)
+
+
+def test_rolling_test_windows_open_no_trades_during_warm_up():
+    from futbot.backtest import rolling_walk_forward
+    bars = _down_up_down(300, 300, 300)
+    out = rolling_walk_forward(bars, Params(kind="trend"), SPEC, RiskConfig(), 10_000, None,
+                               train_bars=400, test_bars=200, min_trades=1)
+    # run_backtest's trade_from is what keeps warm-up candles from trading
+    r = run_backtest(bars[150:600], Params(kind="trend", fast=10, slow=50), SPEC, RiskConfig(),
+                     10_000, trade_from=bars[400].t)
+    assert all(t.opened_ts >= bars[400].t for t in r.trades)
+    assert out["windows"]
+
+
+def test_compare_ranks_every_variant(capsys):
+    from futbot.backtest import VARIANTS, compare
+    bars = _down_up_down(300, 300, 300)
+    rows = compare(bars, Params(), SPEC, RiskConfig(), 10_000, None, train_bars=400, test_bars=200)
+    assert {r["variant"] for r in rows} == set(VARIANTS)
+    rets = [r["return_pct"] for r in rows]
+    assert rets == sorted(rets, reverse=True)
+
+
+def test_config_extends_a_base_file(tmp_path):
+    from futbot.config import load_config
+    (tmp_path / "base.toml").write_text('[futures]\nmode = "paper"\ncontract = "generic"\n'
+                                        '[futures.strategy]\nkind = "trend"\nfast = 30\n')
+    (tmp_path / "b.toml").write_text('extends = "base.toml"\n[futures]\ndata_dir = "data/b"\n'
+                                     '[futures.strategy]\nkind = "breakout"\n')
+    cfg = load_config(tmp_path / "b.toml")
+    fc = cfg["futures"]
+    assert fc["mode"] == "paper" and fc["contract"] == "generic" and fc["data_dir"] == "data/b"
+    assert fc["strategy"] == {"kind": "breakout", "fast": 30}
+
+
+def test_best_now_prints_a_strategy_block(tmp_path, capsys):
+    from futbot.backtest import main
+    from futbot.data import save_bars
+    import random
+    rnd, p, prices = random.Random(1), 60_000.0, []
+    for i in range(1200):   # noisy regimes, so breakouts come and go
+        drift = (-0.003, 0.0, 0.003)[(i // 200) % 3]
+        p *= 1 + drift + rnd.gauss(0, 0.012)
+        prices.append(p)
+    save_bars(tmp_path / "b.csv", _bars(prices, step=14400))
+    main(["--bars", str(tmp_path / "b.csv"), "--best-now", "breakout", "--train-bars", "900"])
+    out = capsys.readouterr().out
+    assert '[futures.strategy]\nkind = "breakout"' in out and "channel = " in out
+
+
+def test_warm_up_builds_30m_candles_from_coinbase_15m(tmp_path, monkeypatch):
+    import futbot.paper as paper
+    now = 1_800_000_000
+    quarter = [Bar(now // 900 * 900 - k * 900, 1, 2, 0.5, 1.5) for k in range(400, 0, -1)]
+    asked = []
+    monkeypatch.setattr(paper, "fetch_coinbase", lambda name, days: asked.append(name) or quarter)
+    monkeypatch.setattr(paper, "fetch_hyperliquid", lambda *a: pytest.fail("should not fall back"))
+    monkeypatch.setattr(paper.time, "time", lambda: now)
+    bot = FuturesPaperBot({"futures": {"timeframe_seconds": 1800}}, tmp_path)
+    bot.warm_up()
+    assert asked == ["15m"]
+    assert all(c.t % 1800 == 0 for c in bot.candles.candles)
