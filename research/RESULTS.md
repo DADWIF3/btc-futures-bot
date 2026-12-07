@@ -61,5 +61,5 @@ What this says:
 * Trend + chop filter barely trades (13 trades): its +8.1% is not reliable.
 * No liquidations anywhere.
 
-Next: paper trade trend (`config.toml`) and breakout + chop filter
-(`config.breakout.toml`) side by side for several weeks.
+Next: paper trade the top 4 side by side (trend in `config.toml`, the other
+three via `deploy/setup_variants.sh`).

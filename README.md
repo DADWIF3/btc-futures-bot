@@ -83,8 +83,9 @@ python -m futbot.paper
 python -m futbot.report
 ```
 
-On the VPS: `deploy/btc-futures-paper.service` (instructions inside). A second paper bot running
-breakout + chop filter beside it: `deploy/btc-futures-paper-breakout.service` with `config.breakout.toml`. Raw backtest output is in `research/`.
+On the VPS: `deploy/btc-futures-paper.service` (instructions inside). To run extra paper bots
+beside it (breakout + chop, trend + chop, combo + chop), each with its own account: `bash deploy/setup_variants.sh`.
+Check them with `python -m futbot.report --dir data/<name>`. Raw backtest output is in `research/`.
 
 ## First backtest (6 Dec 2026)
 

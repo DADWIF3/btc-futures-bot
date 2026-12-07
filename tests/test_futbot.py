@@ -310,13 +310,6 @@ def test_config_extends_a_base_file(tmp_path):
     assert fc["strategy"] == {"kind": "breakout", "fast": 30}
 
 
-def test_shipped_breakout_config_is_paper_and_separate():
-    from futbot.config import load_config, DEFAULT_CONFIG_PATH
-    fc = load_config(DEFAULT_CONFIG_PATH.parent / "config.breakout.toml")["futures"]
-    assert fc["mode"] == "paper" and fc["strategy"]["kind"] == "breakout"
-    assert fc["data_dir"] != load_config()["futures"]["data_dir"]
-
-
 def test_best_now_prints_a_strategy_block(tmp_path, capsys):
     from futbot.backtest import main
     from futbot.data import save_bars
